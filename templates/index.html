@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+    <title>Dashboard IoT ESP32</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+
+        body{
+            font-family: Arial;
+            background: #f2f2f2;
+            text-align: center;
+        }
+
+        .card{
+            background: white;
+            margin: 20px auto;
+            padding: 20px;
+            width: 80%;
+            border-radius: 15px;
+            box-shadow: 0px 0px 10px #999;
+        }
+
+        #ledVirtual{
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: red;
+            margin: auto;
+        }
+
+        .alarm{
+            color: red;
+            font-weight: bold;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<h1>Dashboard IoT WAN ESP32</h1>
+
+<div class="card">
+
+    <h2>ADC vs Threshold</h2>
+
+    <p>ADC actual:
+        <span id="adc">0</span>
+    </p>
+
+    <p>Voltaje:
+        <span id="voltage">0</span> V
+    </p>
+
+    <p>Hora:
+        <span id="time">--</span>
+    </p>
+
+    <canvas id="chart"></canvas>
+
+    <p id="alarm" class="alarm"></p>
+
+</div>
+
+<div class="card">
+
+    <h2>Push Button</h2>
+
+    <p>Estado:
+        <span id="button">False</span>
+    </p>
+
+    <div id="ledVirtual"></div>
+
+</div>
+
+<div class="card">
+
+    <h2>Control PWM Remoto</h2>
+
+    <input type="range"
+           min="0"
+           max="100"
+           value="0"
+           id="pwmSlider">
+
+    <p>Duty Cycle:
+        <span id="pwmValue">0</span>%
+    </p>
+
+</div>
+
+<script>
+
+let labels = [];
+let adcData = [];
+let thresholdData = [];
+
+let threshold = 2500;
+
+const ctx = document.getElementById("chart");
+
+const chart = new Chart(ctx, {
+
+    type: "line",
+
+    data: {
+
+        labels: labels,
+
+        datasets: [
+
+            {
+                label: "ADC",
+                data: adcData,
+                borderWidth: 2
+            },
+
+            {
+                label: "Threshold",
+                data: thresholdData,
+                borderWidth: 2
+            }
+
+        ]
+    }
+
+});
+
+async function updateData(){
+
+    const response = await fetch("/data");
+
+    const data = await response.json();
+
+    document.getElementById("adc").innerText = data.adc;
+
+    document.getElementById("voltage").innerText =
+        Number(data.voltage).toFixed(2);
+
+    document.getElementById("button").innerText =
+        data.button;
+
+    document.getElementById("time").innerText =
+        data.time;
+
+    if(data.button){
+
+        document.getElementById("ledVirtual")
+            .style.background = "green";
+
+    }else{
+
+        document.getElementById("ledVirtual")
+            .style.background = "red";
+    }
+
+    if(data.adc > threshold){
+
+        document.getElementById("alarm").innerText =
+            "ALARMA: ADC alto";
+
+    }else{
+
+        document.getElementById("alarm").innerText = "";
+    }
+
+    labels.push(data.time);
+
+    adcData.push(data.adc);
+
+    thresholdData.push(threshold);
+
+    if(labels.length > 20){
+
+        labels.shift();
+        adcData.shift();
+        thresholdData.shift();
+    }
+
+    chart.update();
+}
+
+document.getElementById("pwmSlider")
+.addEventListener("input", async function(){
+
+    let pwm = this.value;
+
+    document.getElementById("pwmValue")
+        .innerText = pwm;
+
+    await fetch("/control_pwm", {
+
+        method: "POST",
+
+        headers: {
+            "Content-Type": "application/json"
+        },
+
+        body: JSON.stringify({
+            pwm: pwm
+        })
+
+    });
+
+});
+
+setInterval(updateData, 1000);
+
+</script>
+
+</body>
+</html>
